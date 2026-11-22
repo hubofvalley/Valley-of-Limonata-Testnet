@@ -178,4 +178,12 @@ LIMONATA_CHAIN_ID=limonata_20777-1 LOCAL_CHAIN=limonata_20777-1 \
 [ "$(grep -c 'if ! local_validator_status_is_eligible;' "$wrapper")" -eq 2 ] || \
     fail 'validator guard must run both before input and immediately before broadcast'
 
+# The recommended validator flow must not promote catching_up=false alone
+# to network readiness: public testnet witnesses can be stale or unavailable.
+guidelines=$(sed -n '/^function show_guidelines() {/,/^}/p' "$wrapper")
+[[ "$guidelines" == *'independently verify a fresh matching-chain network tip'* ]] || \
+    fail 'validator quickstart does not require independent network freshness verification'
+[[ "$guidelines" != *'wait until 1d shows catching_up=false'* ]] || \
+    fail 'validator quickstart still treats catching_up=false as readiness'
+
 echo 'Network status chain-identity and sync-claim tests passed.'
