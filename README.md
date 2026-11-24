@@ -51,10 +51,13 @@ downloads child scripts with fail-closed curl flags when needed, and verifies
 their pinned SHA-256 before executing them.
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/hubofvalley/Valley-of-Limonata-Testnet/f419ff88e9b5f83a3b81c81e16766381fde68d1a/resources/valleyofLimonata.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/hubofvalley/Valley-of-Limonata-Testnet/d56b8d241569ddd52ff2fa10dcd455aaefb918f4/resources/valleyofLimonata.sh)
 ```
 
 This URL is pinned to the reviewed wrapper commit.
+
+Reviewed wrapper SHA-256: `073463268bd14f2f02b4c35d378d2ea994cda650972f92ecd7093897684f1d88`.
+
 
 ## Documentation
 

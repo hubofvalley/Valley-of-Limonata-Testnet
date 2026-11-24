@@ -33,6 +33,18 @@ if grep -R -Fq '/COMMIT/' README.md docs/usage.md; then
     fail "documentation contains an unresolved wrapper commit placeholder"
 fi
 
+# The reviewed wrapper link must agree across both guides, and its documented
+# digest must track the checked-out wrapper. Byte-compare the immutable URL
+# against this file when repinning; the offline check needs no network access.
+wrapper_url_pattern='https://raw\.githubusercontent\.com/hubofvalley/Valley-of-Limonata-Testnet/[0-9a-f]{40}/resources/valleyofLimonata\.sh'
+readme_url=$(grep -Eo "$wrapper_url_pattern" README.md) || fail "README wrapper URL is not immutable"
+usage_url=$(grep -Eo "$wrapper_url_pattern" docs/usage.md) || fail "usage wrapper URL is not immutable"
+[ "$readme_url" = "$usage_url" ] || fail "reviewed wrapper URLs disagree"
+wrapper_sha=$(sha256sum "$wrapper" | awk '{print $1}')
+for guide in README.md docs/usage.md; do
+    grep -Fxq "Reviewed wrapper SHA-256: \`${wrapper_sha}\`." "$guide" || fail "$guide reviewed wrapper digest mismatch"
+done
+
 grep -Fq 'readonly LIMONATA_RELEASE="limonata-v0.3.6"' "$updater" || fail "legacy updater release is not pinned"
 grep -Fq 'readonly LIMONATA_ARTIFACT_SHA256="39ff376963498de120604c273d50751afc005ebeec9cbcca88c0f732eff56125"' "$updater" || fail "legacy updater artifact SHA is not pinned"
 grep -Fq 'readonly LIMONATA_SIGNING_KEY_FINGERPRINT="A45380198F390AF69126AE12E4ECEC477C1735FB"' "$updater" || fail "legacy updater signing fingerprint is not pinned"

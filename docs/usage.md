@@ -7,10 +7,14 @@ How to run the tool, navigate it, and understand each menu option.
 Run the reviewed wrapper directly:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/hubofvalley/Valley-of-Limonata-Testnet/f419ff88e9b5f83a3b81c81e16766381fde68d1a/resources/valleyofLimonata.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/hubofvalley/Valley-of-Limonata-Testnet/d56b8d241569ddd52ff2fa10dcd455aaefb918f4/resources/valleyofLimonata.sh)
 ```
 
-This URL is pinned to the reviewed wrapper commit. The wrapper downloads child scripts from immutable commit URLs with `curl -fsSL`
+This URL is pinned to the reviewed wrapper commit.
+
+Reviewed wrapper SHA-256: `073463268bd14f2f02b4c35d378d2ea994cda650972f92ecd7093897684f1d88`.
+
+The wrapper downloads child scripts from immutable commit URLs with `curl -fsSL`
 when run this way, then checks each file against its pinned SHA-256 and refuses
 mismatches or failed downloads. A local clone remains supported too.
 
