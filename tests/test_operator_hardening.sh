@@ -27,8 +27,6 @@ grep -Fq 'curl -fsSL "${VALLEY_SCRIPT_BASE}/${script_name}"' "$wrapper" || fail 
 if grep -RIEq 'raw\.githubusercontent\.com/.*/main|/releases/latest/' README.md docs resources; then
     fail "mutable main/latest executable or documentation URL remains"
 fi
-grep -Fq 'bash <(curl -fsSL' README.md || fail "README run command must remain bash process substitution"
-grep -Fq 'bash <(curl -fsSL' docs/usage.md || fail "usage run command must remain bash process substitution"
 if grep -R -Fq '/COMMIT/' README.md docs/usage.md; then
     fail "documentation contains an unresolved wrapper commit placeholder"
 fi
@@ -61,6 +59,51 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+
+# Execute only the documented launch block with mocked curl and bash. The real
+# SHA-256 check runs against the fixture; the wrapper itself never executes.
+mkdir -p "$tmp/launch-bin"
+cat > "$tmp/launch-bin/curl" <<'EOF'
+#!/bin/bash
+set -eu
+[[ $# == 4 && $1 == -fsSL && $2 == "$FIXTURE_URL" && $3 == -o ]] || exit 90
+case "$FIXTURE_MODE" in
+    valid) cp "$FIXTURE_WRAPPER" "$4" ;;
+    corrupt) printf 'corrupt\n' > "$4" ;;
+    partial) printf 'partial\n' > "$4"; exit 22 ;;
+    failed) exit 22 ;;
+    complete_failed) cp "$FIXTURE_WRAPPER" "$4"; exit 22 ;;
+    *) exit 91 ;;
+esac
+EOF
+cat > "$tmp/launch-bin/bash" <<'EOF'
+#!/bin/bash
+set -eu
+printf 'executed\n' >> "$FIXTURE_MARKER"
+[[ $# == 1 && -f $1 ]] || exit 92
+cmp -s "$FIXTURE_WRAPPER" "$1" || exit 93
+EOF
+chmod +x "$tmp/launch-bin/curl" "$tmp/launch-bin/bash"
+for guide in README.md docs/usage.md; do
+    awk '/^```bash$/ && !started {started=1; next}
+         started && /^```$/ {exit}
+         started {print}' "$guide" > "$tmp/launch.sh"
+    /bin/bash -n "$tmp/launch.sh" || fail "$guide launch syntax"
+    for mode in valid corrupt partial failed complete_failed; do
+        rm -f "$tmp/launch-marker"
+        mkdir -p "$tmp/launch-tmp"
+        if FIXTURE_MODE="$mode" FIXTURE_URL="$readme_url" FIXTURE_WRAPPER="$PWD/$wrapper" \
+            FIXTURE_MARKER="$tmp/launch-marker" TMPDIR="$tmp/launch-tmp" \
+            PATH="$tmp/launch-bin:$PATH" /bin/bash "$tmp/launch.sh" > "$tmp/launch.out" 2>&1; then
+            [ "$mode" = valid ] || fail "$guide accepted $mode download"
+            [ "$(cat "$tmp/launch-marker")" = executed ] || fail "$guide did not execute verified wrapper"
+        else
+            [ "$mode" != valid ] || fail "$guide rejected valid wrapper"
+            [ ! -e "$tmp/launch-marker" ] || fail "$guide executed an invalid wrapper"
+        fi
+        [ -z "$(ls -A "$tmp/launch-tmp")" ] || fail "$guide leaked temporary download"
+    done
+done
 
 # Environment/profile service names must be rejected before the interactive menu
 # can reach node/service operations.
