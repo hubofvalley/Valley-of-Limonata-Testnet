@@ -15,6 +15,21 @@ fail() {
 [ -f "$installer" ] || fail "installer missing"
 [ -f "$updater" ] || fail "updater missing"
 
+# The startup screen and option 4 share ENDPOINTS. Never advertise the former
+# genesis source as a usable testnet URL or unvalidated RPCs as ready.
+endpoint_text=$(sed -n '/^ENDPOINTS="/,/^"$/p' "$wrapper")
+for required in \
+    'Testnet genesis: ${YELLOW}UNKNOWN (no verified download source)' \
+    'serves mainnet; do not use for testnet bootstrap' \
+    'State-sync primary RPC candidate (unverified):' \
+    'State-sync witness RPC candidate (unverified):' \
+    'State-sync readiness: UNKNOWN; requires verified testnet genesis and independent RPC quorum.'; do
+    grep -Fq "$required" <<< "$endpoint_text" || fail "endpoint guidance missing: $required"
+done
+if grep -Eq '^- (Genesis|State-sync primary RPC|State-sync witness RPC):' <<< "$endpoint_text"; then
+    fail "unqualified bootstrap endpoint in operator guidance"
+fi
+
 installer_sha=$(sha256sum "$installer" | awk '{print $1}')
 updater_sha=$(sha256sum "$updater" | awk '{print $1}')
 grep -Fq "readonly VALLEY_INSTALLER_SHA256=\"${installer_sha}\"" "$wrapper" || fail "wrapper installer SHA pin mismatch"
