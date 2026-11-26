@@ -10,8 +10,8 @@ Run the reviewed wrapper directly:
 (
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf -- "$tmp"' EXIT
-    curl -fsSL https://raw.githubusercontent.com/hubofvalley/Valley-of-Limonata-Testnet/d56b8d241569ddd52ff2fa10dcd455aaefb918f4/resources/valleyofLimonata.sh -o "$tmp/valleyofLimonata.sh" || exit 1
-    (cd "$tmp" && printf '%s  %s\n' '073463268bd14f2f02b4c35d378d2ea994cda650972f92ecd7093897684f1d88' 'valleyofLimonata.sh' | sha256sum -c -) || exit 1
+    curl -fsSL https://raw.githubusercontent.com/hubofvalley/Valley-of-Limonata-Testnet/d687424107646aed4b03d53725311ef8e84b0fb9/resources/valleyofLimonata.sh -o "$tmp/valleyofLimonata.sh" || exit 1
+    (cd "$tmp" && printf '%s  %s\n' 'dcce4ffbd6bc660e8a288e913600d9bffe8fc3257309a388af539c7f3a90d49a' 'valleyofLimonata.sh' | sha256sum -c -) || exit 1
     bash "$tmp/valleyofLimonata.sh"
 )
 ```
@@ -20,7 +20,7 @@ The URL is pinned to the reviewed wrapper commit. The command downloads the
 complete wrapper and verifies its SHA-256 before execution; download or checksum
 failure prevents the wrapper from running.
 
-Reviewed wrapper SHA-256: `073463268bd14f2f02b4c35d378d2ea994cda650972f92ecd7093897684f1d88`.
+Reviewed wrapper SHA-256: `dcce4ffbd6bc660e8a288e913600d9bffe8fc3257309a388af539c7f3a90d49a`.
 
 The wrapper downloads child scripts from immutable commit URLs with `curl -fsSL`
 when run this way, then checks each file against its pinned SHA-256 and refuses
