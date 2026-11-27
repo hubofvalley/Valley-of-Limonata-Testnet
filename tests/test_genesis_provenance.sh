@@ -32,6 +32,24 @@ eval "$helper"
 
 temp_dir=$(mktemp -d)
 trap 'rm -rf "$temp_dir"' EXIT
+
+# Until a testnet-specific replacement is reviewed, the public metadata must
+# not advertise the former wrong-chain URLs. Preserve the existing UNKNOWN
+# string convention and the independent genesis digest check above.
+check_network_metadata() {
+    jq -e '
+        .verification_status == "needs_live_verification" and
+        .network_facts.genesis_url == "UNKNOWN" and
+        .network_facts.public_rpc == "UNKNOWN"
+    ' "$1" >/dev/null
+}
+check_network_metadata "$manifest" || fail "unverified network URLs advertised as testnet facts"
+for field in genesis_url public_rpc; do
+    jq --arg field "$field" '.network_facts[$field] = "https://example.invalid"' "$manifest" > "$temp_dir/stale-manifest.json"
+    if check_network_metadata "$temp_dir/stale-manifest.json"; then
+        fail "unverified $field accepted by metadata contract"
+    fi
+done
 printf '{"chain_id":"limonata_10777-1"}\n' > "$temp_dir/valid.json"
 LIMONATA_GENESIS_SHA256=$(sha256sum "$temp_dir/valid.json" | awk '{print $1}')
 verify_genesis_candidate "$temp_dir/valid.json" || fail "valid genesis rejected"

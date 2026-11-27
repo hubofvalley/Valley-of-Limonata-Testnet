@@ -2,10 +2,10 @@
   "schema_version": "1.1",
   "network": "limonata-testnet",
   "human_name": "Valley of Limonata - Testnet",
-  "last_updated": "2026-11-01",
+  "last_updated": "2026-11-27",
   "source_of_truth": "github.com/hubofvalley/Valley-of-Limonata-Testnet (resources/*.sh)",
   "verification_status": "needs_live_verification",
-  "verification_note": "Pinned to the official limonata-v0.3.6 release and source commit. Upstream documents replay-safe genesis-to-head behavior for this binary. The new Valley Cosmovisor fresh-install path still requires a clean-host live smoke test before verification_status can become verified.",
+  "verification_note": "Pinned to the official limonata-v0.3.6 release and source commit. Upstream documents replay-safe genesis-to-head behavior for this binary. The new Valley Cosmovisor fresh-install path still requires a clean-host live smoke test before verification_status can become verified. On 2026-11-27 the former genesis and public EVM RPC URLs served mainnet, not testnet; no verified testnet replacements are known. The retained genesis digest is the reviewed testnet pin, not evidence of an available download. The state-sync RPC is an unverified candidate, not a readiness assertion.",
   "chain": {
     "chain_spec": "testnet",
     "chain_id": "limonata_10777-1",
@@ -84,11 +84,11 @@
     }
   },
   "network_facts": {
-    "genesis_url": "https://limonata.xyz/genesis.json",
+    "genesis_url": "UNKNOWN",
     "genesis_sha256": "bb76a6d8abbb1bdeaa41d92811066b16bd6a48f58f7136e3fcb71226b6af4569",
     "persistent_peers": "4b154368aab24cb5b31c927efd50c73d0f4f9799@142.127.103.79:26656",
     "faucet_url": "https://faucet.limonata.xyz",
-    "public_rpc": "https://rpc.limonata.xyz",
+    "public_rpc": "UNKNOWN",
     "state_sync_rpc": "https://rpc-limonata.posthuman.digital",
     "snapshot_url": "UNKNOWN",
     "explorer_url": "UNKNOWN"

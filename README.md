@@ -103,6 +103,12 @@ refuses a height from an RPC with an unexpected or unverified chain ID. The
 testnet installer likewise rejects a wrong-chain genesis before node setup;
 no mainnet migration or testnet restore is implied.
 
+As rechecked on 2026-11-27, `VERSIONS.json` reports both `network_facts.genesis_url`
+and `network_facts.public_rpc` as `UNKNOWN`: consumers must not use these
+values as URLs. The retained genesis SHA-256 is the reviewed testnet pin,
+not proof of download availability. The state-sync RPC field is a candidate
+only; verify an independent quorum before using it.
+
 ## Recommended validator flow
 
 1. `1a` Deploy node; use `1d` to inspect local status, then independently verify testnet identity and block freshness. `catching_up=false` alone is not proof of readiness.
