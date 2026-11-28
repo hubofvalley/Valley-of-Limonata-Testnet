@@ -184,11 +184,12 @@ if ! guard_fresh_limonata_install; then
     exit 1
 fi
 
-sudo apt update -y
-sudo apt install -y curl git jq bc build-essential gcc unzip wget lz4 openssl gnupg ca-certificates
-mkdir -p "$LIMONATA_BIN_DIR"
-if ! grep -Fqx 'export PATH="$HOME/go/bin:$PATH"' "$HOME/.bash_profile" 2>/dev/null; then
-    echo 'export PATH="$HOME/go/bin:$PATH"' >> "$HOME/.bash_profile"
+# Only bootstrap the tools needed for genesis verification if missing. Do not
+# install the remaining packages or modify the operator's profile on a rejected
+# genesis, including the former testnet URL now serving mainnet.
+if ! command -v curl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    sudo apt update -y
+    sudo apt install -y curl jq ca-certificates
 fi
 
 WORKDIR=$(mktemp -d)
@@ -225,9 +226,19 @@ verify_genesis_candidate() {
 }
 
 GENESIS_CANDIDATE="$WORKDIR/limonata-genesis.json"
-curl -fsSL "$LIMONATA_GENESIS_URL" -o "$GENESIS_CANDIDATE"
+if ! curl -fsSL "$LIMONATA_GENESIS_URL" -o "$GENESIS_CANDIDATE"; then
+    echo "Genesis download failed. Refusing installation." >&2
+    exit 1
+fi
 if ! verify_genesis_candidate "$GENESIS_CANDIDATE"; then
     exit 1
+fi
+
+sudo apt update -y
+sudo apt install -y curl git jq bc build-essential gcc unzip wget lz4 openssl gnupg ca-certificates
+mkdir -p "$LIMONATA_BIN_DIR"
+if ! grep -Fqx 'export PATH="$HOME/go/bin:$PATH"' "$HOME/.bash_profile" 2>/dev/null; then
+    echo 'export PATH="$HOME/go/bin:$PATH"' >> "$HOME/.bash_profile"
 fi
 
 install_go_toolchain() {

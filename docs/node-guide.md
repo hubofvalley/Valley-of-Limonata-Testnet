@@ -76,7 +76,11 @@ testnet digest. Do not use this URL to initialize a testnet node until the
 upstream publishes a verifiable testnet-specific source. Do not remove the
 checksum or switch this testnet tool to mainnet parameters. The automated
 installer checks the candidate **before** installing a binary or initializing
-a node home, but may still install OS prerequisites before this check.
+a node home, preparing the operator's binary directory/profile, or installing
+its full OS prerequisite set. If curl or jq is absent, only the genesis-check
+prerequisites (curl, jq, CA certificates and their dependencies) may be installed
+before verification. With those tools already available, a rejected genesis
+requires no package-manager or installer profile changes.
 
 For a later verified testnet source, the manual operation must preserve this
 order: download into a temporary file, verify both digest and chain ID, then

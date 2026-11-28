@@ -24,6 +24,12 @@ init_line=$(line_of '"$LIMONATA_BIN" --home "$LIMONATA_HOME" init')
 [[ "$fetch_line" =~ ^[0-9]+$ && "$verify_line" =~ ^[0-9]+$ && "$cosmovisor_line" =~ ^[0-9]+$ && "$binary_line" =~ ^[0-9]+$ && "$init_line" =~ ^[0-9]+$ && "$install_line" =~ ^[0-9]+$ && "$validate_line" =~ ^[0-9]+$ ]] || fail "genesis provenance sequence missing"
 ((fetch_line < verify_line && verify_line < cosmovisor_line && cosmovisor_line < binary_line && binary_line < init_line && init_line < install_line && install_line < validate_line)) || fail "genesis was fetched or validated after executable installation or node initialization"
 
+# Full prerequisite setup and profile writes must follow the genesis gate.
+full_apt_line=$(line_of 'sudo apt install -y curl git jq bc build-essential')
+mkdir_line=$(line_of 'mkdir -p "$LIMONATA_BIN_DIR"')
+profile_line=$(line_of '>> "$HOME/.bash_profile"')
+((verify_line < full_apt_line && verify_line < mkdir_line && verify_line < profile_line)) || fail "host setup precedes genesis verification"
+
 # Extract and execute only the small pure validation helper; never source the
 # interactive installer, open a node home or contact a network.
 helper=$(awk '/^verify_genesis_candidate\(\) \{/ {inside=1} inside {print} inside && /^}/ {exit}' "$installer")
@@ -87,4 +93,60 @@ grep -Fq 'Malformed genesis JSON' "$temp_dir/output" || fail "JSON rejection not
 if verify_genesis_candidate "$temp_dir/missing.json" > "$temp_dir/output" 2>&1; then
     fail "missing genesis accepted"
 fi
+# Execute only the preflight/setup fragment with fake package and network
+# functions and an isolated HOME. No installer, real sudo, or network access.
+# Stop immediately after the profile-write conditional, before binary setup.
+awk '/^# Only bootstrap the tools needed for genesis verification/{inside=1} inside{print} inside && />> "\$HOME\/\.bash_profile"/{profile=1} profile && /^fi$/{exit}' "$installer" > "$temp_dir/setup.sh"
+grep -Fq '>> "$HOME/.bash_profile"' "$temp_dir/setup.sh" || fail "setup fragment missing"
+cat > "$temp_dir/runner.sh" <<'RUNNER'
+#!/usr/bin/env bash
+set -euo pipefail
+LIMONATA_GENESIS_URL=https://example.invalid/genesis.json
+LIMONATA_GENESIS_SHA256=$(sha256sum "$case_dir/valid.json" | awk '{print $1}')
+command() {
+    if [ "$mode" = missing ] && [ "$*" = '-v jq' ]; then return 1; fi
+    builtin command "$@"
+}
+sudo() {
+    printf '%s\n' "$*" >> "$case_dir/apt.log"
+    if [ "$outcome" = bootstrap_failed ]; then return 1; fi
+}
+curl() {
+    case "$outcome" in
+        valid|wrong) cp "$case_dir/$outcome.json" "$4" ;;
+        failed) return 22 ;;
+        complete_failed) cp "$case_dir/valid.json" "$4"; return 22 ;;
+        *) return 99 ;;
+    esac
+}
+# shellcheck disable=SC1090
+source "$fragment"
+RUNNER
+for mode in ready missing; do
+    for outcome in valid wrong failed complete_failed bootstrap_failed; do
+        if [ "$outcome" = bootstrap_failed ] && [ "$mode" = ready ]; then continue; fi
+        case_dir="$temp_dir/$mode-$outcome"
+        mkdir -p "$case_dir/home"
+        printf '{"chain_id":"limonata_10777-1"}\n' > "$case_dir/valid.json"
+        printf '{"chain_id":"limonata_20777-1"}\n' > "$case_dir/wrong.json"
+        if HOME="$case_dir/home" LIMONATA_BIN_DIR="$case_dir/home/go/bin" \
+            mode="$mode" outcome="$outcome" case_dir="$case_dir" fragment="$temp_dir/setup.sh" \
+            /bin/bash "$temp_dir/runner.sh" > "$case_dir/output" 2>&1; then
+            [ "$outcome" = valid ] || fail "setup accepted $mode/$outcome genesis"
+            [ -d "$case_dir/home/go/bin" ] && [ -f "$case_dir/home/.bash_profile" ] || fail "verified setup did not prepare operator paths"
+            grep -Fq 'apt install -y curl git jq bc build-essential' "$case_dir/apt.log" || fail "verified setup skipped full prerequisites"
+        else
+            [ "$outcome" != valid ] || { cat "$case_dir/output"; fail "valid $mode setup refused"; }
+            [ ! -e "$case_dir/home/go" ] && [ ! -e "$case_dir/home/.bash_profile" ] || fail "rejected genesis modified operator paths"
+            if [ "$mode" = ready ]; then
+                [ ! -e "$case_dir/apt.log" ] || fail "rejected genesis invoked package manager with tools available"
+            elif [ "$outcome" = bootstrap_failed ]; then
+                [ "$(cat "$case_dir/apt.log")" = 'apt update -y' ] || fail "failed bootstrap continued package setup"
+            else
+                [ "$(cat "$case_dir/apt.log")" = $'apt update -y\napt install -y curl jq ca-certificates' ] || fail "rejected genesis installed non-bootstrap prerequisites"
+            fi
+        fi
+    done
+done
+
 echo "Genesis provenance conformance and negative fixtures passed."
