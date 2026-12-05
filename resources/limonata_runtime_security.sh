@@ -18,8 +18,8 @@ readonly ZSTD_ADVISORY_URL="https://github.com/klauspost/compress/security/advis
 readonly ZSTD_LAST_AFFECTED_VERSION="1.20.1"
 readonly ZSTD_FIRST_FIXED_VERSION="1.20.2"
 readonly COSMOS_SDK_REVIEWED_VERSION="0.54.3"
-readonly COSMOS_SDK_SECURITY_PATCH_VERSION="0.54.4"
-readonly COSMOS_SDK_SECURITY_PATCH_URL="https://github.com/cosmos/cosmos-sdk/releases/tag/v0.54.4"
+readonly COSMOS_SDK_SECURITY_PATCH_VERSION="0.54.5"
+readonly COSMOS_SDK_SECURITY_PATCH_URL="https://github.com/cosmos/cosmos-sdk/releases/tag/v0.54.5"
 readonly STATE_DB_ADVISORY_ID="GHSA-367m-g444-9mg3"
 readonly STATE_DB_ADVISORY_URL="https://github.com/cosmos/evm/security/advisories/GHSA-367m-g444-9mg3"
 readonly REVIEWED_LIMONATA_VERSION="0.3.6"
@@ -287,7 +287,7 @@ if [ "$state_db_exact_match" = true ]; then
     if [ -z "$cosmos_sdk_version" ]; then
         unknown "The exact reviewed Limonata v$REVIEWED_LIMONATA_VERSION binary did not expose github.com/cosmos/cosmos-sdk build metadata; refusing to guess its security patch-line status."
     elif [ "${cosmos_sdk_version#v}" = "$COSMOS_SDK_REVIEWED_VERSION" ]; then
-        fail "The exact reviewed Limonata v$REVIEWED_LIMONATA_VERSION binary embeds Cosmos SDK v$COSMOS_SDK_REVIEWED_VERSION. Upstream v$COSMOS_SDK_SECURITY_PATCH_VERSION is an explicit state-breaking security patch release for this line and recommends a coordinated upgrade for all chains. Wait for an authenticated coordinated Limonata release; do not self-rebuild the validator binary."
+        fail "The exact reviewed Limonata v$REVIEWED_LIMONATA_VERSION binary embeds Cosmos SDK v$COSMOS_SDK_REVIEWED_VERSION. Upstream v$COSMOS_SDK_SECURITY_PATCH_VERSION supersedes the retracted v0.54.0 through v0.54.4 releases and requires a coordinated chain upgrade from v0.54.x. Wait for an authenticated coordinated Limonata release; do not self-rebuild the validator binary."
         info "This is a security patch-line readiness finding, not a claim that a specific Cosmos SDK vulnerability is exploitable on Limonata."
         info "Upstream release: $COSMOS_SDK_SECURITY_PATCH_URL"
     else

@@ -66,10 +66,10 @@ versions are not automatically classified by this release-specific rule.
 ### Cosmos SDK security patch line
 
 The exact reviewed Limonata v0.3.6 source pins `github.com/cosmos/cosmos-sdk`
-v0.54.3. Cosmos SDK v0.54.4 is an upstream state-breaking security patch release
-for the same v0.54 line; its release notes say that it contains important
-security fixes and recommend that all chains upgrade through a coordinated
-upgrade.
+v0.54.3. The [Cosmos SDK v0.54.5 release notes](https://github.com/cosmos/cosmos-sdk/releases/tag/v0.54.5)
+(2026-11-14) retract v0.54.0 through v0.54.4 and require a coordinated
+chain upgrade from v0.54.x to v0.54.5. This is an upstream patch-line
+reference, not an approved Limonata runtime version.
 
 For the exact reviewed Limonata v0.3.6 commit, the preflight therefore reads the
 embedded Cosmos SDK version from `go version -m`. An exact v0.54.3 match is a
