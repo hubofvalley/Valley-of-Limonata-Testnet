@@ -300,6 +300,30 @@ rest_get() {
     "$CURL_BIN" -fsS --max-time "$LIMONATA_REST_TIMEOUT" "${LIMONATA_REST%/}${path}"
 }
 
+# A partial or malformed list cannot establish that an advisory precondition
+# is absent. Do not follow cursors here: keep the read-only query budget bounded.
+complete_rest_count() {
+    local response=$1 field=$2
+    "$JQ_BIN" -ers --arg field "$field" '
+        if length != 1 then error("expected one JSON response") else .[0] end
+        | if type != "object" or (.[$field] | type) != "array"
+             or (.pagination | type) != "object"
+             or (.pagination.next_key != null and .pagination.next_key != "")
+          then error("missing, malformed or incomplete list") else .[$field] end
+        | if $field == "token_pairs" then
+              if all(.[]; type == "object" and (.enabled | type) == "boolean"
+                                and (.denom | type) == "string")
+              then [.[] | select(.enabled and (.denom | startswith("ibc/")))] | length
+              else error("malformed token pair") end
+          elif $field == "channels" then
+              if all(.[]; type == "object" and (.state | type) == "string"
+                                and (.port_id | type) == "string")
+              then [.[] | select(.state == "STATE_OPEN" and .port_id == "transfer")] | length
+              else error("malformed channel") end
+          else error("unsupported list") end
+    ' <<<"$response"
+}
+
 if [ "$state_db_exact_match" = true ]; then
     live_state_complete=true
     live_chain=""
@@ -339,9 +363,9 @@ if [ "$state_db_exact_match" = true ]; then
     fi
 
     if token_pairs_json=$(rest_get '/cosmos/evm/erc20/v1/token_pairs?pagination.limit=200' 2>/dev/null); then
-        enabled_ibc_pairs=$("$JQ_BIN" -r '[.token_pairs[]? | select(.enabled == true and ((.denom | type) == "string") and (.denom | startswith("ibc/")))] | length' <<<"$token_pairs_json" 2>/dev/null || true)
-        if ! [[ "$enabled_ibc_pairs" =~ ^[0-9]+$ ]]; then
-            unknown "Live x/erc20 token-pair response could not be parsed safely."
+        if ! enabled_ibc_pairs=$(complete_rest_count "$token_pairs_json" token_pairs 2>/dev/null) ||
+           ! [[ "$enabled_ibc_pairs" =~ ^[0-9]+$ ]]; then
+            unknown "Live x/erc20 token-pair response could not be parsed safely or was incomplete."
             live_state_complete=false
         fi
     else
@@ -350,9 +374,9 @@ if [ "$state_db_exact_match" = true ]; then
     fi
 
     if channels_json=$(rest_get '/ibc/core/channel/v1/channels?pagination.limit=200' 2>/dev/null); then
-        open_transfer_channels=$("$JQ_BIN" -r '[.channels[]? | select(.state == "STATE_OPEN" and .port_id == "transfer")] | length' <<<"$channels_json" 2>/dev/null || true)
-        if ! [[ "$open_transfer_channels" =~ ^[0-9]+$ ]]; then
-            unknown "Live IBC channel response could not be parsed safely."
+        if ! open_transfer_channels=$(complete_rest_count "$channels_json" channels 2>/dev/null) ||
+           ! [[ "$open_transfer_channels" =~ ^[0-9]+$ ]]; then
+            unknown "Live IBC channel response could not be parsed safely or was incomplete."
             live_state_complete=false
         fi
     else

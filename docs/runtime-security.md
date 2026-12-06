@@ -56,7 +56,12 @@ execute the exploit or claim that exploitation has occurred.
 
 The live queries are deliberately fail-closed: an unreachable REST endpoint,
 unexpected chain/version, or malformed response becomes `UNKNOWN` and is never
-treated as proof that the live preconditions are absent. `LIMONATA_REST` can be
+treated as proof that the live preconditions are absent. The two list queries
+are bounded to one page each; missing or malformed arrays, missing pagination
+objects, malformed entries, or a non-empty continuation key produce `UNKNOWN`
+rather than a partial count or an absence verdict. A valid empty array with
+a complete pagination object is counted as zero. The exact-source hard failure
+is retained even when live correlation is unknown. `LIMONATA_REST` can be
 overridden when an operator prefers another trusted read-only endpoint.
 
 A binary claiming v0.3.6 with a different or missing commit is `UNKNOWN`; the

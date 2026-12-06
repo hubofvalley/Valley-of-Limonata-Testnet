@@ -71,17 +71,21 @@ case "$url" in
             "${FAKE_ERC20_ENABLED:-true}" "${FAKE_PERMISSIONLESS_REGISTRATION:-true}"
         ;;
     *'/cosmos/evm/erc20/v1/token_pairs?pagination.limit=200')
-        if [ "${FAKE_IBC_TOKEN_PAIR:-1}" = "1" ]; then
-            printf '{"token_pairs":[{"denom":"ibc/ABC","enabled":true}]}\n'
+        if [ "${FAKE_TOKEN_PAIRS_JSON+x}" = x ]; then
+            printf '%s\n' "$FAKE_TOKEN_PAIRS_JSON"
+        elif [ "${FAKE_IBC_TOKEN_PAIR:-1}" = "1" ]; then
+            printf '{"token_pairs":[{"denom":"ibc/ABC","enabled":true}],"pagination":{"next_key":null}}\n'
         else
-            printf '{"token_pairs":[]}\n'
+            printf '{"token_pairs":[],"pagination":{"next_key":""}}\n'
         fi
         ;;
     *'/ibc/core/channel/v1/channels?pagination.limit=200')
-        if [ "${FAKE_OPEN_TRANSFER_CHANNEL:-1}" = "1" ]; then
-            printf '{"channels":[{"state":"STATE_OPEN","port_id":"transfer","channel_id":"channel-0"}]}\n'
+        if [ "${FAKE_CHANNELS_JSON+x}" = x ]; then
+            printf '%s\n' "$FAKE_CHANNELS_JSON"
+        elif [ "${FAKE_OPEN_TRANSFER_CHANNEL:-1}" = "1" ]; then
+            printf '{"channels":[{"state":"STATE_OPEN","port_id":"transfer","channel_id":"channel-0"}],"pagination":{"next_key":null}}\n'
         else
-            printf '{"channels":[]}\n'
+            printf '{"channels":[],"pagination":{"next_key":""}}\n'
         fi
         ;;
     *)
@@ -322,5 +326,54 @@ status=$?
 set -e
 [ "$status" -eq 2 ] || fail "v0.3.6 with an unexpected commit should be UNKNOWN"
 grep -Fq '[UNKNOWN] Limonata v0.3.6 reports unexpected commit 2222222222222222222222222222222222222222' "$tmp/state-db-unexpected-commit.out" || fail "missing unexpected-commit UNKNOWN"
+
+# A successful HTTP response is not proof that a full, typed list was returned.
+# Even when the exact-source hard failure remains, never infer live absence
+# from missing, malformed or paginated data.
+assert_incomplete_list() {
+    local name=$1 env_name=$2 json=$3 expected=$4 status
+    set +e
+    run_case "$tmp/$name.out" env \
+        FAKE_GRPC_VERSION=v1.83.1 \
+        FAKE_LIMONATA_VERSION=v0.3.6 \
+        FAKE_LIMONATA_COMMIT=effa377d673fc6f0fb307a78ca54e037e53060f7 \
+        "$env_name=$json"
+    status=$?
+    set -e
+    [ "$status" -eq 1 ] || fail "$name: exact-source failure must remain"
+    grep -Fq "[UNKNOWN] $expected" "$tmp/$name.out" || fail "$name: missing UNKNOWN"
+    if grep -Fq 'did not expose every observable' "$tmp/$name.out" ||
+       grep -Fq 'the live Limonata chain exposes the observable' "$tmp/$name.out"; then
+        fail "$name: incomplete evidence must not yield a live exposure verdict"
+    fi
+}
+
+assert_incomplete_list channels-missing FAKE_CHANNELS_JSON '{}' 'Live IBC channel response'
+assert_incomplete_list channels-null FAKE_CHANNELS_JSON '{"channels":null,"pagination":{}}' 'Live IBC channel response'
+assert_incomplete_list channels-object FAKE_CHANNELS_JSON '{"channels":{"x":{"state":"STATE_OPEN","port_id":"transfer"}},"pagination":{}}' 'Live IBC channel response'
+assert_incomplete_list channels-member FAKE_CHANNELS_JSON '{"channels":[{"state":"STATE_OPEN"}],"pagination":{}}' 'Live IBC channel response'
+assert_incomplete_list channels-cursor FAKE_CHANNELS_JSON '{"channels":[],"pagination":{"next_key":"YWJj"}}' 'Live IBC channel response'
+assert_incomplete_list channels-no-pagination FAKE_CHANNELS_JSON '{"channels":[]}' 'Live IBC channel response'
+assert_incomplete_list channels-bad-pagination FAKE_CHANNELS_JSON '{"channels":[],"pagination":{"next_key":false}}' 'Live IBC channel response'
+assert_incomplete_list channels-multi-json FAKE_CHANNELS_JSON '{"channels":[],"pagination":{}} {}' 'Live IBC channel response'
+assert_incomplete_list pairs-missing FAKE_TOKEN_PAIRS_JSON '{}' 'Live x/erc20 token-pair response'
+assert_incomplete_list pairs-member FAKE_TOKEN_PAIRS_JSON '{"token_pairs":[{"denom":"ibc/ABC","enabled":"true"}],"pagination":{}}' 'Live x/erc20 token-pair response'
+assert_incomplete_list pairs-cursor FAKE_TOKEN_PAIRS_JSON '{"token_pairs":[],"pagination":{"next_key":"YWJj"}}' 'Live x/erc20 token-pair response'
+assert_incomplete_list pairs-object FAKE_TOKEN_PAIRS_JSON '{"token_pairs":{"x":{"denom":"ibc/ABC","enabled":true}},"pagination":{}}' 'Live x/erc20 token-pair response'
+
+# Empty arrays with an explicit pagination object are valid complete lists.
+set +e
+run_case "$tmp/state-db-complete-empty.out" env \
+    FAKE_GRPC_VERSION=v1.83.1 \
+    FAKE_LIMONATA_VERSION=v0.3.6 \
+    FAKE_LIMONATA_COMMIT=effa377d673fc6f0fb307a78ca54e037e53060f7 \
+    'FAKE_TOKEN_PAIRS_JSON={"token_pairs":[],"pagination":{}}' \
+    'FAKE_CHANNELS_JSON={"channels":[],"pagination":{}}'
+status=$?
+set -e
+[ "$status" -eq 1 ] || fail "complete empty lists must preserve exact-source failure"
+grep -Fq 'Live IBC: open transfer channels=0.' "$tmp/state-db-complete-empty.out" || fail "complete empty channel list not accepted"
+grep -Fq 'enabled_ibc_token_pairs=0.' "$tmp/state-db-complete-empty.out" || fail "complete empty token list not accepted"
+grep -Fq 'did not expose every observable' "$tmp/state-db-complete-empty.out" || fail "complete absence was not reported"
 
 echo "Runtime security preflight checks passed."
