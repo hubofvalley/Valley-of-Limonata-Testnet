@@ -67,8 +67,12 @@ case "$url" in
             "${FAKE_LIVE_CHAIN:-limonata_10777-1}" "${FAKE_LIVE_APP_VERSION:-v0.3.6}"
         ;;
     */cosmos/evm/erc20/v1/params)
-        printf '{"params":{"enable_erc20":%s,"permissionless_registration":%s}}\n' \
-            "${FAKE_ERC20_ENABLED:-true}" "${FAKE_PERMISSIONLESS_REGISTRATION:-true}"
+        if [ "${FAKE_ERC20_PARAMS_JSON+x}" = x ]; then
+            printf '%s\n' "$FAKE_ERC20_PARAMS_JSON"
+        else
+            printf '{"params":{"enable_erc20":%s,"permissionless_registration":%s}}\n' \
+                "${FAKE_ERC20_ENABLED:-true}" "${FAKE_PERMISSIONLESS_REGISTRATION:-true}"
+        fi
         ;;
     *'/cosmos/evm/erc20/v1/token_pairs?pagination.limit=200')
         if [ "${FAKE_TOKEN_PAIRS_JSON+x}" = x ]; then
@@ -360,6 +364,31 @@ assert_incomplete_list pairs-missing FAKE_TOKEN_PAIRS_JSON '{}' 'Live x/erc20 to
 assert_incomplete_list pairs-member FAKE_TOKEN_PAIRS_JSON '{"token_pairs":[{"denom":"ibc/ABC","enabled":"true"}],"pagination":{}}' 'Live x/erc20 token-pair response'
 assert_incomplete_list pairs-cursor FAKE_TOKEN_PAIRS_JSON '{"token_pairs":[],"pagination":{"next_key":"YWJj"}}' 'Live x/erc20 token-pair response'
 assert_incomplete_list pairs-object FAKE_TOKEN_PAIRS_JSON '{"token_pairs":{"x":{"denom":"ibc/ABC","enabled":true}},"pagination":{}}' 'Live x/erc20 token-pair response'
+
+# Params must be one JSON object with two actual boolean values.
+assert_incomplete_list params-string-false FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":"false","permissionless_registration":true}}' 'Live x/erc20 params response'
+assert_incomplete_list params-string-true FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":true,"permissionless_registration":"true"}}' 'Live x/erc20 params response'
+assert_incomplete_list params-multi-json FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":true,"permissionless_registration":true}} {}' 'Live x/erc20 params response'
+assert_incomplete_list params-missing FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":true}}' 'Live x/erc20 params response'
+assert_incomplete_list params-null FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":null,"permissionless_registration":true}}' 'Live x/erc20 params response'
+assert_incomplete_list params-number FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":1,"permissionless_registration":true}}' 'Live x/erc20 params response'
+
+# A real false value is valid evidence, not an unknown.
+for param in FAKE_ERC20_ENABLED FAKE_PERMISSIONLESS_REGISTRATION; do
+    set +e
+    run_case "$tmp/params-false-$param.out" env \
+        FAKE_GRPC_VERSION=v1.83.1 \
+        FAKE_LIMONATA_VERSION=v0.3.6 \
+        FAKE_LIMONATA_COMMIT=effa377d673fc6f0fb307a78ca54e037e53060f7 \
+        "$param=false"
+    status=$?
+    set -e
+    [ "$status" -eq 1 ] || fail "$param: exact-source failure must remain"
+    grep -Fq 'did not expose every observable' "$tmp/params-false-$param.out" || fail "$param: genuine false must be accepted"
+    if grep -Fq '[UNKNOWN] Live x/erc20 params response' "$tmp/params-false-$param.out"; then
+        fail "$param: genuine false must not be unknown"
+    fi
+done
 
 # Empty arrays with an explicit pagination object are valid complete lists.
 set +e

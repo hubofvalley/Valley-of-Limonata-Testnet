@@ -351,10 +351,17 @@ if [ "$state_db_exact_match" = true ]; then
     fi
 
     if erc20_params_json=$(rest_get '/cosmos/evm/erc20/v1/params' 2>/dev/null); then
-        erc20_enabled=$("$JQ_BIN" -r 'if (.params | type) == "object" and (.params | has("enable_erc20")) then .params.enable_erc20 else empty end' <<<"$erc20_params_json" 2>/dev/null || true)
-        permissionless_registration=$("$JQ_BIN" -r 'if (.params | type) == "object" and (.params | has("permissionless_registration")) then .params.permissionless_registration else empty end' <<<"$erc20_params_json" 2>/dev/null || true)
-        if [[ "$erc20_enabled" != "true" && "$erc20_enabled" != "false" ]] || [[ "$permissionless_registration" != "true" && "$permissionless_registration" != "false" ]]; then
-            unknown "Live x/erc20 params response is missing expected boolean fields."
+        if erc20_params_values=$("$JQ_BIN" -ers '
+            if length != 1 then error("expected one JSON response") else .[0] end
+            | if type == "object" and (.params | type) == "object"
+                 and (.params.enable_erc20 | type) == "boolean"
+                 and (.params.permissionless_registration | type) == "boolean"
+              then "\(.params.enable_erc20) \(.params.permissionless_registration)"
+              else error("expected boolean params") end
+        ' <<<"$erc20_params_json" 2>/dev/null); then
+            IFS=" " read -r erc20_enabled permissionless_registration <<<"$erc20_params_values"
+        else
+            unknown "Live x/erc20 params response is missing expected boolean fields or is malformed."
             live_state_complete=false
         fi
     else

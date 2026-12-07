@@ -56,8 +56,10 @@ execute the exploit or claim that exploitation has occurred.
 
 The live queries are deliberately fail-closed: an unreachable REST endpoint,
 unexpected chain/version, or malformed response becomes `UNKNOWN` and is never
-treated as proof that the live preconditions are absent. The two list queries
-are bounded to one page each; missing or malformed arrays, missing pagination
+treated as proof that the live preconditions are absent. ERC20 params must be a
+single JSON object containing actual JSON booleans for both fields; quoted
+boolean strings and multiple JSON documents are not evidence. The two list
+queries are bounded to one page each; missing or malformed arrays, missing pagination
 objects, malformed entries, or a non-empty continuation key produce `UNKNOWN`
 rather than a partial count or an absence verdict. A valid empty array with
 a complete pagination object is counted as zero. The exact-source hard failure
