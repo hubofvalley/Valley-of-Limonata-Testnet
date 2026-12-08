@@ -44,6 +44,10 @@ if [ "${FAKE_NO_GRPC_DEP:-0}" != "1" ]; then
 fi
 if [ "${FAKE_NO_COSMOS_SDK_DEP:-0}" != "1" ]; then
     printf '\tdep\tgithub.com/cosmos/cosmos-sdk\t%s\n' "${FAKE_COSMOS_SDK_VERSION:-v0.54.3}"
+    case "${FAKE_COSMOS_SDK_REPLACEMENT:-none}" in
+        versioned) printf '\t=>\tgithub.com/cosmos/cosmos-sdk\tv0.54.5\n' ;;
+        local) printf '\t=>\t./sdk-fork\n' ;;
+    esac
 fi
 if [ "${FAKE_NO_COMPRESS_DEP:-0}" != "1" ]; then
     printf '\tdep\tgithub.com/klauspost/compress\t%s\n' "${FAKE_COMPRESS_VERSION:-v1.18.6}"
@@ -307,6 +311,24 @@ status=$?
 set -e
 [ "$status" -eq 1 ] || fail "superseding SDK metadata must not clear the exact affected source failure"
 grep -Fq '[UNKNOWN] The exact reviewed Limonata v0.3.6 binary embeds unexpected Cosmos SDK version v0.54.5' "$tmp/state-db-superseding-sdk.out" || fail "superseding SDK version should remain UNKNOWN for an unreviewed Limonata build"
+
+# A replaced SDK is not the original dep version, even for the reviewed app commit.
+for replacement in versioned local; do
+    set +e
+    run_case "$tmp/state-db-sdk-replaced-$replacement.out" env \
+        FAKE_GRPC_VERSION=v1.83.1 \
+        FAKE_LIMONATA_VERSION=v0.3.6 \
+        FAKE_LIMONATA_COMMIT=effa377d673fc6f0fb307a78ca54e037e53060f7 \
+        FAKE_COSMOS_SDK_REPLACEMENT="$replacement"
+    status=$?
+    set -e
+    [ "$status" -eq 1 ] || fail "SDK replacement must not clear the exact-source hard failure"
+    grep -Fq '[FAIL] Active Limonata v0.3.6 commit' "$tmp/state-db-sdk-replaced-$replacement.out" || fail "missing exact-source failure for SDK replacement"
+    grep -Fq '[UNKNOWN] Embedded github.com/cosmos/cosmos-sdk has a replacement module' "$tmp/state-db-sdk-replaced-$replacement.out" || fail "SDK replacement must be UNKNOWN"
+    if grep -Fq '[FAIL] The exact reviewed Limonata v0.3.6 binary embeds Cosmos SDK' "$tmp/state-db-sdk-replaced-$replacement.out"; then
+        fail "SDK replacement must not be classified from the original dep version"
+    fi
+done
 
 write_config false 'localhost:9090' false '127.0.0.1:8545' '127.0.0.1:8546' 'eth,net,web3'
 set +e

@@ -195,6 +195,7 @@ grpc_replacement=""
 compress_version=""
 compress_replacement=""
 cosmos_sdk_version=""
+cosmos_sdk_replaced=""
 build_info=""
 release_version=""
 release_commit=""
@@ -216,6 +217,11 @@ else
         found { exit }
     ' <<<"$build_info")
     cosmos_sdk_version=$(awk '$1 == "dep" && $2 == "github.com/cosmos/cosmos-sdk" { print $3; exit }' <<<"$build_info")
+    cosmos_sdk_replaced=$(awk '
+        $1 == "dep" && $2 == "github.com/cosmos/cosmos-sdk" { found=1; next }
+        found && $1 == "=>" { print "yes"; exit }
+        found { exit }
+    ' <<<"$build_info")
     if [ -z "$build_info" ]; then
         unknown "Could not read Go build metadata from the active binary."
     elif [ -z "$grpc_version" ]; then
@@ -223,7 +229,9 @@ else
     else
         info "Embedded google.golang.org/grpc version: $grpc_version"
     fi
-    if [ -n "$cosmos_sdk_version" ]; then
+    if [ -n "$cosmos_sdk_replaced" ]; then
+        info "Embedded github.com/cosmos/cosmos-sdk build metadata declares a replacement; the original dep version does not identify the linked code."
+    elif [ -n "$cosmos_sdk_version" ]; then
         info "Embedded github.com/cosmos/cosmos-sdk version: $cosmos_sdk_version"
     fi
     if [ -n "$compress_version" ]; then
@@ -284,7 +292,9 @@ if [ -n "$release_version" ]; then
 fi
 
 if [ "$state_db_exact_match" = true ]; then
-    if [ -z "$cosmos_sdk_version" ]; then
+    if [ -n "$cosmos_sdk_replaced" ]; then
+        unknown "Embedded github.com/cosmos/cosmos-sdk has a replacement module in Go build metadata; refusing to classify its original version against the reviewed Cosmos SDK security patch line."
+    elif [ -z "$cosmos_sdk_version" ]; then
         unknown "The exact reviewed Limonata v$REVIEWED_LIMONATA_VERSION binary did not expose github.com/cosmos/cosmos-sdk build metadata; refusing to guess its security patch-line status."
     elif [ "${cosmos_sdk_version#v}" = "$COSMOS_SDK_REVIEWED_VERSION" ]; then
         fail "The exact reviewed Limonata v$REVIEWED_LIMONATA_VERSION binary embeds Cosmos SDK v$COSMOS_SDK_REVIEWED_VERSION. Upstream v$COSMOS_SDK_SECURITY_PATCH_VERSION supersedes the retracted v0.54.0 through v0.54.4 releases and requires a coordinated chain upgrade from v0.54.x. Wait for an authenticated coordinated Limonata release; do not self-rebuild the validator binary."

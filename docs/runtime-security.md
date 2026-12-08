@@ -82,7 +82,10 @@ For the exact reviewed Limonata v0.3.6 commit, the preflight therefore reads the
 embedded Cosmos SDK version from `go version -m`. An exact v0.54.3 match is a
 security-readiness failure until Limonata publishes an authenticated coordinated
 release that incorporates the relevant fixes. Missing or different build
-metadata is `UNKNOWN`, not `PASS`.
+metadata is `UNKNOWN`, not `PASS`. A replacement (`=>`) for the SDK module,
+including a local directory replacement, also yields `UNKNOWN` for this
+patch-line check: the original `dep` version does not identify the linked
+SDK code. The independent exact-source StateDB hard failure remains in effect.
 
 This is deliberately a **patch-line readiness finding**, not a claim that any
 particular Cosmos SDK vulnerability is exploitable on Limonata. The upstream
