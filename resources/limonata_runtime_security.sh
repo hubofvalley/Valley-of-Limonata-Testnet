@@ -336,24 +336,45 @@ complete_rest_count() {
 
 if [ "$state_db_exact_match" = true ]; then
     live_state_complete=true
-    live_chain=""
-    live_app_version=""
     erc20_enabled=""
     permissionless_registration=""
     enabled_ibc_pairs=""
     open_transfer_channels=""
 
     if node_info_json=$(rest_get '/cosmos/base/tendermint/v1beta1/node_info' 2>/dev/null); then
-        live_chain=$("$JQ_BIN" -r '.default_node_info.network // empty' <<<"$node_info_json" 2>/dev/null || true)
-        live_app_version=$("$JQ_BIN" -r '.application_version.version // empty' <<<"$node_info_json" 2>/dev/null || true)
-        if [ "$live_chain" != "limonata_10777-1" ]; then
-            unknown "Live REST endpoint did not prove the expected Limonata chain ID; refusing to use it for $STATE_DB_ADVISORY_ID exposure correlation."
-            live_state_complete=false
-        elif [ "${live_app_version#v}" != "$REVIEWED_LIMONATA_VERSION" ]; then
-            unknown "Live REST endpoint reports application version '${live_app_version:-unknown}', not reviewed v$REVIEWED_LIMONATA_VERSION; refusing to mix release assumptions."
-            live_state_complete=false
+        if node_identity=$("$JQ_BIN" -ers --arg version "$REVIEWED_LIMONATA_VERSION" '
+            if length != 1 then error("expected one JSON response") else .[0] end
+            | if type != "object" or (.default_node_info | type) != "object"
+                 or (.application_version | type) != "object"
+                 or (.default_node_info.network | type) != "string"
+                 or (.application_version.version | type) != "string"
+                 or .default_node_info.network == ""
+                 or .application_version.version == ""
+              then error("expected nonempty string node identity")
+              elif .default_node_info.network != "limonata_10777-1" then "wrong-chain"
+              elif (.application_version.version | ltrimstr("v")) != $version then "wrong-version"
+              else "match" end
+        ' <<<"$node_info_json" 2>/dev/null); then
+            case "$node_identity" in
+                match)
+                    pass "Live REST endpoint reports expected chain limonata_10777-1 and application v$REVIEWED_LIMONATA_VERSION."
+                    ;;
+                wrong-chain)
+                    unknown "Live REST endpoint did not prove the expected Limonata chain ID; refusing to use it for $STATE_DB_ADVISORY_ID exposure correlation."
+                    live_state_complete=false
+                    ;;
+                wrong-version)
+                    unknown "Live REST endpoint did not report reviewed application v$REVIEWED_LIMONATA_VERSION; refusing to mix release assumptions."
+                    live_state_complete=false
+                    ;;
+                *)
+                    unknown "Live REST node info response could not be classified safely."
+                    live_state_complete=false
+                    ;;
+            esac
         else
-            pass "Live REST endpoint reports expected chain limonata_10777-1 and application v$REVIEWED_LIMONATA_VERSION."
+            unknown "Live REST node info response is missing expected string identity fields or is malformed."
+            live_state_complete=false
         fi
     else
         unknown "Could not query live Limonata node info from $LIMONATA_REST."

@@ -67,8 +67,12 @@ if [ "${FAKE_LIVE_QUERY_FAIL:-0}" = "1" ]; then
 fi
 case "$url" in
     */cosmos/base/tendermint/v1beta1/node_info)
-        printf '{"default_node_info":{"network":"%s"},"application_version":{"version":"%s"}}\n' \
-            "${FAKE_LIVE_CHAIN:-limonata_10777-1}" "${FAKE_LIVE_APP_VERSION:-v0.3.6}"
+        if [ "${FAKE_NODE_INFO_JSON+x}" = x ]; then
+            printf '%s\n' "$FAKE_NODE_INFO_JSON"
+        else
+            printf '{"default_node_info":{"network":"%s"},"application_version":{"version":"%s"}}\n' \
+                "${FAKE_LIVE_CHAIN:-limonata_10777-1}" "${FAKE_LIVE_APP_VERSION:-v0.3.6}"
+        fi
         ;;
     */cosmos/evm/erc20/v1/params)
         if [ "${FAKE_ERC20_PARAMS_JSON+x}" = x ]; then
@@ -386,6 +390,27 @@ assert_incomplete_list pairs-missing FAKE_TOKEN_PAIRS_JSON '{}' 'Live x/erc20 to
 assert_incomplete_list pairs-member FAKE_TOKEN_PAIRS_JSON '{"token_pairs":[{"denom":"ibc/ABC","enabled":"true"}],"pagination":{}}' 'Live x/erc20 token-pair response'
 assert_incomplete_list pairs-cursor FAKE_TOKEN_PAIRS_JSON '{"token_pairs":[],"pagination":{"next_key":"YWJj"}}' 'Live x/erc20 token-pair response'
 assert_incomplete_list pairs-object FAKE_TOKEN_PAIRS_JSON '{"token_pairs":{"x":{"denom":"ibc/ABC","enabled":true}},"pagination":{}}' 'Live x/erc20 token-pair response'
+
+# Chain identity must come from one typed node-info object, not a JSON stream.
+assert_incomplete_list node-info-split FAKE_NODE_INFO_JSON '{"default_node_info":{"network":"limonata_10777-1"}} {"application_version":{"version":"v0.3.6"}}' 'Live REST node info response'
+assert_incomplete_list node-info-extra FAKE_NODE_INFO_JSON '{"default_node_info":{"network":"limonata_10777-1"},"application_version":{"version":"v0.3.6"}} {}' 'Live REST node info response'
+assert_incomplete_list node-info-type FAKE_NODE_INFO_JSON '{"default_node_info":{"network":10777},"application_version":{"version":"v0.3.6"}}' 'Live REST node info response'
+assert_incomplete_list node-info-missing FAKE_NODE_INFO_JSON '{"default_node_info":{"network":"limonata_10777-1"}}' 'Live REST node info response'
+assert_incomplete_list node-info-empty FAKE_NODE_INFO_JSON '{"default_node_info":{"network":""},"application_version":{"version":"v0.3.6"}}' 'Live REST node info response'
+assert_incomplete_list node-info-malformed FAKE_NODE_INFO_JSON '{"default_node_info":' 'Live REST node info response'
+assert_incomplete_list node-info-wrong-version FAKE_NODE_INFO_JSON '{"default_node_info":{"network":"limonata_10777-1"},"application_version":{"version":"v0.3.7"}}' 'Live REST endpoint did not report reviewed application'
+
+set +e
+run_case "$tmp/node-info-unprefixed-version.out" env \
+    FAKE_GRPC_VERSION=v1.83.1 \
+    FAKE_LIMONATA_VERSION=v0.3.6 \
+    FAKE_LIMONATA_COMMIT=effa377d673fc6f0fb307a78ca54e037e53060f7 \
+    FAKE_LIVE_APP_VERSION=0.3.6
+status=$?
+set -e
+[ "$status" -eq 1 ] || fail "unprefixed app version must preserve exact-source failure"
+grep -Fq '[PASS] Live REST endpoint reports expected chain limonata_10777-1 and application v0.3.6.' "$tmp/node-info-unprefixed-version.out" || fail "valid unprefixed app version must be accepted"
+grep -Fq 'the live Limonata chain exposes the observable' "$tmp/node-info-unprefixed-version.out" || fail "valid unprefixed app version must preserve live correlation"
 
 # Params must be one JSON object with two actual boolean values.
 assert_incomplete_list params-string-false FAKE_ERC20_PARAMS_JSON '{"params":{"enable_erc20":"false","permissionless_registration":true}}' 'Live x/erc20 params response'

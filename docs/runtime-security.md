@@ -56,7 +56,10 @@ execute the exploit or claim that exploitation has occurred.
 
 The live queries are deliberately fail-closed: an unreachable REST endpoint,
 unexpected chain/version, or malformed response becomes `UNKNOWN` and is never
-treated as proof that the live preconditions are absent. ERC20 params must be a
+treated as proof that the live preconditions are absent. Node info must be a
+single JSON object containing nonempty string chain ID and application version
+fields; separate documents cannot be combined to establish endpoint identity.
+ERC20 params must be a
 single JSON object containing actual JSON booleans for both fields; quoted
 boolean strings and multiple JSON documents are not evidence. The two list
 queries are bounded to one page each; missing or malformed arrays, missing pagination
